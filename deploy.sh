@@ -31,7 +31,7 @@ if [ -f .env ]; then
   set -a; source .env; set +a
 fi
 
-for var in DB_PASS DB_USER DB_NAME JWT_SECRET GOOGLE_CLIENT_ID; do
+for var in DB_PASS DB_USER DB_NAME JWT_SECRET GOOGLE_CLIENT_ID ADMIN_EMAILS; do
   if [ -z "${!var:-}" ]; then
     echo "ERROR: $var is not set. Check your .env file."
     exit 1
@@ -63,6 +63,8 @@ if should_deploy "infra" && [ ${#SERVICES[@]} -eq 0 ] || should_deploy "infra"; 
   # APIs + IAM
   echo "Enabling required APIs..."
   gcloud services enable cloudtasks.googleapis.com --project="$PROJECT_ID"
+  gcloud services enable aiplatform.googleapis.com --project="$PROJECT_ID"
+  gcloud services enable storage.googleapis.com --project="$PROJECT_ID"
 
   echo "Granting IAM roles..."
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
@@ -70,6 +72,10 @@ if should_deploy "infra" && [ ${#SERVICES[@]} -eq 0 ] || should_deploy "infra"; 
     --condition=None --quiet
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
     --member="serviceAccount:$SA" --role="roles/cloudtasks.enqueuer" \
+    --condition=None --quiet
+  # Vertex AI access — agents + api use Gemini/Imagen via Vertex.
+  gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+    --member="serviceAccount:$SA" --role="roles/aiplatform.user" \
     --condition=None --quiet
   gcloud iam service-accounts add-iam-policy-binding "$SA" \
     --member="serviceAccount:$SA" --role="roles/iam.serviceAccountTokenCreator" \
@@ -89,6 +95,37 @@ if should_deploy "infra" && [ ${#SERVICES[@]} -eq 0 ] || should_deploy "infra"; 
     --location="$REGION" --project="$PROJECT_ID" &>/dev/null || \
   gcloud artifacts repositories create sketchmind \
     --repository-format=docker --location="$REGION" --project="$PROJECT_ID"
+
+  # GCS bucket for rendered videos. Idempotent: create if missing, then
+  # always re-assert public-read for end users + objectAdmin for the
+  # runtime SA. Each step is safe to re-run.
+  BUCKET="${PROJECT_ID}-sketchmind-videos"
+  if gcloud storage buckets describe "gs://$BUCKET" --project="$PROJECT_ID" &>/dev/null; then
+    echo "GCS bucket 'gs://$BUCKET' already exists, skipping create."
+  else
+    echo "Creating GCS bucket 'gs://$BUCKET' in $REGION..."
+    gcloud storage buckets create "gs://$BUCKET" \
+      --project="$PROJECT_ID" --location="$REGION" \
+      --uniform-bucket-level-access --quiet
+  fi
+
+  # GCP defaults new buckets to public-access prevention = enforced. Turn
+  # it off so the allUsers binding below actually grants read.
+  echo "Disabling public-access prevention on gs://$BUCKET..."
+  gcloud storage buckets update "gs://$BUCKET" \
+    --no-public-access-prevention --project="$PROJECT_ID" --quiet
+
+  # Public read for everyone (so <video> URLs work anonymously).
+  echo "Granting allUsers read access on gs://$BUCKET..."
+  gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" \
+    --member="allUsers" --role="roles/storage.objectViewer" \
+    --project="$PROJECT_ID" --condition=None --quiet
+
+  # Renderer + agents write into this bucket via the runtime SA.
+  echo "Granting runtime SA write access on gs://$BUCKET..."
+  gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" \
+    --member="serviceAccount:$SA" --role="roles/storage.objectAdmin" \
+    --project="$PROJECT_ID" --condition=None --quiet
 fi
 
 QUEUE="subtopic-processing"
@@ -99,7 +136,7 @@ get_url() {
 }
 
 if [ ${#SERVICES[@]} -eq 0 ]; then
-  echo "=== Full deploy: all 5 services ==="
+  echo "=== Full deploy: all services ==="
 else
   echo "=== Deploying: ${SERVICES[*]} ==="
 fi
@@ -111,7 +148,7 @@ if should_deploy "renderer"; then
   gcloud run deploy sketchmind-renderer \
       --image="$REGISTRY/renderer" --region="$REGION" \
       --cpu=4 --memory=4Gi --timeout=360 \
-      --concurrency=2 --min-instances=1 --max-instances=8 \
+      --concurrency=2 --min-instances=1 --max-instances=4 \
       --set-env-vars="GCS_BUCKET=${PROJECT_ID}-sketchmind-videos" \
       --no-allow-unauthenticated
 fi
@@ -138,7 +175,7 @@ if should_deploy "agents"; then
       --cpu=2 --memory=2Gi --timeout=1800 \
       --concurrency=4 --min-instances=1 --max-instances=3 \
       --add-cloudsql-instances="$SQL_INSTANCE_CONNECTION" \
-      --set-env-vars="RENDER_SERVICE_URL=$RENDER_URL,MCP_SERVER_URL=$MCP_URL,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=global,GOOGLE_GENAI_USE_VERTEXAI=true,AGENT_PRO_MODEL=${AGENT_PRO_MODEL:-gemini-3.1-pro-preview},AGENT_FLASH_MODEL=${AGENT_FLASH_MODEL:-gemini-2.5-flash},DB_NAME=$DB_NAME,DB_USER=$DB_USER,DB_PASS=$DB_PASS,DB_UNIX_SOCKET=/cloudsql/$SQL_INSTANCE_CONNECTION" \
+      --set-env-vars="RENDER_SERVICE_URL=$RENDER_URL,MCP_SERVER_URL=$MCP_URL,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${GOOGLE_CLOUD_LOCATION:-global},GOOGLE_GENAI_USE_VERTEXAI=true,AGENT_PRO_MODEL=${AGENT_PRO_MODEL:-gemini-3.1-pro-preview},AGENT_FLASH_MODEL=${AGENT_FLASH_MODEL:-gemini-2.5-flash},GCS_BUCKET=${PROJECT_ID}-sketchmind-videos,IMAGEN_LOCATION=${IMAGEN_LOCATION:-us-central1},DB_NAME=$DB_NAME,DB_USER=$DB_USER,DB_PASS=$DB_PASS,DB_UNIX_SOCKET=/cloudsql/$SQL_INSTANCE_CONNECTION" \
       --no-allow-unauthenticated
 fi
 AGENTS_URL=$(get_url sketchmind-agents)
@@ -150,9 +187,9 @@ if should_deploy "api"; then
   gcloud run deploy sketchmind-api \
       --image="$REGISTRY/api" --region="$REGION" \
       --cpu=1 --memory=512Mi --timeout=300 \
-      --min-instances=1 --max-instances=5 \
+      --min-instances=1 --max-instances=4 \
       --add-cloudsql-instances="$SQL_INSTANCE_CONNECTION" \
-      --set-env-vars="AGENTS_SERVICE_URL=$AGENTS_URL,GCP_PROJECT_ID=$PROJECT_ID,DB_NAME=$DB_NAME,DB_USER=$DB_USER,DB_PASS=$DB_PASS,DB_UNIX_SOCKET=/cloudsql/$SQL_INSTANCE_CONNECTION,JWT_SECRET=${JWT_SECRET:-},GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-},SUBTOPIC_QUEUE=$QUEUE,CLOUD_TASKS_LOCATION=$REGION,OIDC_SERVICE_ACCOUNT_EMAIL=$SA" \
+      --set-env-vars="AGENTS_SERVICE_URL=$AGENTS_URL,GCP_PROJECT_ID=$PROJECT_ID,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=${GOOGLE_CLOUD_LOCATION:-global},GCP_LOCATION=${GCP_LOCATION:-asia-south1},GOOGLE_GENAI_USE_VERTEXAI=true,IMAGEN_LOCATION=${IMAGEN_LOCATION:-us-central1},AGENT_FLASH_MODEL=${AGENT_FLASH_MODEL:-gemini-2.5-flash},GCS_BUCKET=${PROJECT_ID}-sketchmind-videos,DB_NAME=$DB_NAME,DB_USER=$DB_USER,DB_PASS=$DB_PASS,DB_UNIX_SOCKET=/cloudsql/$SQL_INSTANCE_CONNECTION,JWT_SECRET=${JWT_SECRET:-},GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-},ADMIN_EMAILS=${ADMIN_EMAILS:-},SUBTOPIC_QUEUE=$QUEUE,CLOUD_TASKS_LOCATION=$REGION,OIDC_SERVICE_ACCOUNT_EMAIL=$SA" \
       --allow-unauthenticated
 fi
 API_URL=$(get_url sketchmind-api)
@@ -188,10 +225,10 @@ WEB_URL=$(get_url sketchmind-web)
 echo ""
 echo "=============================="
 echo "  SketchMind deployed!"
-echo "  Web:      $WEB_URL"
-echo "  API:      $API_URL"
-echo "  Agents:   $AGENTS_URL"
-echo "  Renderer: $RENDER_URL"
-echo "  MCP:      $MCP_URL"
-echo "  DB:       $SQL_INSTANCE_CONNECTION"
+echo "  Web:        $WEB_URL"
+echo "  API:        $API_URL"
+echo "  Agents:     $AGENTS_URL"
+echo "  Renderer:   $RENDER_URL"
+echo "  MCP:        $MCP_URL"
+echo "  DB:         $SQL_INSTANCE_CONNECTION"
 echo "=============================="

@@ -1,8 +1,12 @@
 fastapi==0.115.0
 uvicorn[standard]==0.30.0
 google-cloud-aiplatform
+google-genai
 google-cloud-tasks
+google-cloud-storage
 google-auth
+google-auth-oauthlib
+google-api-python-client
 httpx
 asyncpg
 python-dotenv

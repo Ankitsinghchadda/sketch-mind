@@ -16,6 +16,15 @@ JWT_SECRET = os.getenv("JWT_SECRET", "sketchmind-dev-secret-change-in-prod")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_HOURS = 72
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+ADMIN_EMAILS = {
+    e.strip().lower()
+    for e in os.getenv("ADMIN_EMAILS", "").split(",")
+    if e.strip()
+}
+
+
+def is_admin_email(email: str) -> bool:
+    return bool(email) and email.lower() in ADMIN_EMAILS
 
 
 def verify_google_token(id_token: str) -> dict:
@@ -41,12 +50,13 @@ def verify_google_token(id_token: str) -> dict:
         raise HTTPException(status_code=401, detail="Invalid Google token")
 
 
-def create_token(user_id: str, email: str, name: str) -> str:
+def create_token(user_id: str, email: str, name: str, is_admin: bool = False) -> str:
     """Create a JWT session token for an authenticated user."""
     payload = {
         "sub": user_id,
         "email": email,
         "name": name,
+        "is_admin": is_admin,
         "exp": datetime.datetime.now(datetime.timezone.utc)
         + datetime.timedelta(hours=JWT_EXPIRY_HOURS),
     }
@@ -80,6 +90,11 @@ def get_optional_user(request: Request) -> dict | None:
         return decode_token(auth[7:])
     except HTTPException:
         return None
+
+
+def require_admin(user: dict) -> None:
+    if not user.get("is_admin"):
+        raise HTTPException(status_code=403, detail="Admin only")
 
 
 def generate_id() -> str:

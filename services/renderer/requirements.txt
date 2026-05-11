@@ -3,3 +3,10 @@ uvicorn[standard]==0.30.0
 manim==0.20.1
 google-cloud-texttospeech
 google-cloud-storage==2.18.0
+httpx
+elevenlabs>=1.0
+# Story-mode compositor: MoviePy stitches AI-generated scene images with
+# Ken Burns motion, captions, and the existing TTS narration into a single
+# MP4. Pillow is the imaging backend MoviePy uses for resize/crop.
+moviepy>=2.1.1
+Pillow>=10.4.0

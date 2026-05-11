@@ -2,6 +2,9 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../auth-context";
+import PathYouTubePanel from "../../components/PathYouTubePanel";
+import HomeYouTubePanel from "../../components/HomeYouTubePanel";
+import HookPlayer from "../../components/HookPlayer";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
 
@@ -38,6 +41,9 @@ interface WsState {
   stage: string;
   subtopics?: SubtopicState[];
   error?: string;
+  hook_video_url?: string | null;
+  hook_stage?: string | null;
+  hook_message?: string | null;
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -87,6 +93,10 @@ export default function PathDetailPage({
   const [liveStage, setLiveStage] = useState<string | null>(null);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveTopicIndex, setLiveTopicIndex] = useState<number | null>(null);
+  const [hookVideoUrl, setHookVideoUrl] = useState<string | null>(null);
+  const [hookStage, setHookStage] = useState<string | null>(null);
+  const [hookMessage, setHookMessage] = useState<string | null>(null);
+  const firstTopicVideoRef = useRef<HTMLVideoElement | null>(null);
   const [starting, setStarting] = useState(false);
   const [addingTopic, setAddingTopic] = useState(false);
   const [newTopicText, setNewTopicText] = useState("");
@@ -156,7 +166,7 @@ export default function PathDetailPage({
 
   useEffect(() => {
     if (!authLoading && !user) {
-      router.push("/login");
+      router.push("/");
       return;
     }
     if (user) fetchPath();
@@ -194,6 +204,9 @@ export default function PathDetailPage({
         setLiveStage(state.stage);
         if (state.subtopics?.length) setLiveSubtopics([...state.subtopics]);
         if (state.error) setLiveError(state.error);
+        if (state.hook_video_url !== undefined) setHookVideoUrl(state.hook_video_url);
+        if (state.hook_stage !== undefined) setHookStage(state.hook_stage);
+        if (state.hook_message !== undefined) setHookMessage(state.hook_message);
         if (state.stage === "completed" || state.stage === "failed") {
           done = true;
           ws.close();
@@ -234,6 +247,12 @@ export default function PathDetailPage({
       setLiveSubtopics([]);
       setLiveTopicIndex(null);
       setLiveError(null);
+      // Per-topic videos are persisted in the path; the hook lives on the
+      // session row and isn't replayed from history. Reset to keep the UI
+      // consistent — the user can re-trigger generation to see the hook.
+      setHookVideoUrl(null);
+      setHookStage(null);
+      setHookMessage(null);
       return;
     }
 
@@ -243,6 +262,9 @@ export default function PathDetailPage({
     setLiveStage("starting");
     setLiveTopicIndex(index);
     setActiveIndex(index);
+    setHookVideoUrl(null);
+    setHookStage(null);
+    setHookMessage(null);
     try {
       const res = await fetch(
         `${API_URL}/api/paths/${path.id}/start/${index}`,
@@ -431,10 +453,64 @@ export default function PathDetailPage({
     <div
       style={{
         minHeight: "100vh",
-        background: "linear-gradient(180deg, #050510 0%, #0a0a2e 100%)",
+        background: "#050510",
         color: "#ededed",
+        position: "relative",
+        overflow: "hidden",
       }}
     >
+      {/* Dot grid + drifting orbs — match the rest of the app */}
+      <div
+        aria-hidden
+        style={{
+          position: "fixed",
+          inset: 0,
+          backgroundImage:
+            "radial-gradient(rgba(167,139,250,0.10) 1px, transparent 1px)",
+          backgroundSize: "26px 26px",
+          maskImage:
+            "radial-gradient(ellipse 80% 60% at 50% 30%, #000 30%, transparent 90%)",
+          WebkitMaskImage:
+            "radial-gradient(ellipse 80% 60% at 50% 30%, #000 30%, transparent 90%)",
+          pointerEvents: "none",
+          zIndex: 0,
+        }}
+      />
+      <div
+        aria-hidden
+        style={{
+          position: "fixed",
+          top: "-8%",
+          left: "50%",
+          transform: "translateX(-50%)",
+          width: 1100,
+          height: 700,
+          borderRadius: "50%",
+          background:
+            "radial-gradient(ellipse, rgba(124,58,237,0.18) 0%, rgba(79,70,229,0.08) 35%, transparent 70%)",
+          filter: "blur(70px)",
+          pointerEvents: "none",
+          animation: "pathd-drift-a 22s ease-in-out infinite",
+          zIndex: 0,
+        }}
+      />
+      <div
+        aria-hidden
+        style={{
+          position: "fixed",
+          bottom: "-6%",
+          right: "-6%",
+          width: 500,
+          height: 500,
+          borderRadius: "50%",
+          background:
+            "radial-gradient(circle, rgba(168,85,247,0.10) 0%, transparent 70%)",
+          filter: "blur(80px)",
+          pointerEvents: "none",
+          animation: "pathd-drift-b 26s ease-in-out infinite",
+          zIndex: 0,
+        }}
+      />
       {/* Quiz modal — opens over a blurred backdrop so the questions get
           full focus and the page scroll doesn't fight with the quiz. */}
       {quizModalOpen && quizQuestions && activeIndex !== null && (() => {
@@ -459,6 +535,7 @@ export default function PathDetailPage({
           >
             <div
               onClick={(e) => e.stopPropagation()}
+              className="pathd-quiz-modal"
               style={{
                 position: "relative",
                 width: "100%",
@@ -504,7 +581,7 @@ export default function PathDetailPage({
                   marginBottom: "0.35rem",
                 }}
               >
-                {isReview ? "Practice quiz — review" : "Quiz — score 80% to unlock the next topic"}
+                {isReview ? "Practice quiz — review" : "Quiz — submit to continue"}
               </div>
               <h3
                 style={{
@@ -850,6 +927,7 @@ export default function PathDetailPage({
 
       {/* Nav bar */}
       <nav
+        className="pathd-nav"
         style={{
           display: "flex",
           alignItems: "center",
@@ -864,7 +942,7 @@ export default function PathDetailPage({
         }}
       >
         <a
-          href="/"
+          href="/app"
           style={{
             display: "flex",
             alignItems: "center",
@@ -892,18 +970,26 @@ export default function PathDetailPage({
         </a>
 
         <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
-          <a
-            href="/paths"
-            style={{
-              padding: "0.45rem 0.9rem",
-              borderRadius: 8,
-              border: "1px solid rgba(255,255,255,0.1)",
-              color: "#ccc",
-              fontSize: "0.8rem",
-              textDecoration: "none",
-            }}
-          >
-            All Paths
+          <a href="/paths" className="sm-paths-glow" aria-label="All learning paths">
+            <span className="sm-paths-glow-inner">
+              <svg
+                width={14}
+                height={14}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <circle cx="6" cy="6" r="2" />
+                <circle cx="6" cy="18" r="2" />
+                <circle cx="18" cy="12" r="2" />
+                <path d="M8 6h6a4 4 0 014 4v0a4 4 0 01-4 4H8" />
+              </svg>
+              All Paths
+            </span>
           </a>
           <button
             onClick={logout}
@@ -923,11 +1009,13 @@ export default function PathDetailPage({
       </nav>
 
       <main
+        className="pathd-main"
         style={{
           maxWidth: 880,
           margin: "0 auto",
           padding: "3rem 1.5rem",
           position: "relative",
+          zIndex: 1,
         }}
       >
         {/* Header */}
@@ -943,6 +1031,7 @@ export default function PathDetailPage({
             &larr; Back to paths
           </a>
           <h1
+            className="pathd-hero-h1"
             style={{
               fontSize: "2.2rem",
               fontWeight: 800,
@@ -992,7 +1081,7 @@ export default function PathDetailPage({
         </div>
 
         {/* Roadmap */}
-        <div style={{ position: "relative", paddingLeft: 36 }}>
+        <div className="pathd-roadmap" style={{ position: "relative", paddingLeft: 36 }}>
           {/* Connecting vertical line */}
           <div
             style={{
@@ -1329,6 +1418,23 @@ export default function PathDetailPage({
                         </p>
                       )}
 
+                      {/* Opening hook for the LIVE topic (best-effort).
+                          Admin-only — non-admins skip the hook pipeline
+                          entirely on the backend; gate render too. */}
+                      {user?.is_admin && liveTopicIndex === i && (hookVideoUrl || hookStage) && (
+                        <HookPlayer
+                          hookVideoUrl={hookVideoUrl}
+                          hookStage={hookStage}
+                          hookMessage={hookMessage}
+                          onEnded={() => {
+                            const v = firstTopicVideoRef.current;
+                            if (!v) return;
+                            v.scrollIntoView({ behavior: "smooth", block: "center" });
+                            v.play().catch(() => {});
+                          }}
+                        />
+                      )}
+
                       {/* Completed videos from DB or live stream */}
                       {(() => {
                         const videosToShow =
@@ -1367,6 +1473,11 @@ export default function PathDetailPage({
                                 }}
                               >
                                 <video
+                                  ref={
+                                    idx === 0 && liveTopicIndex === i
+                                      ? firstTopicVideoRef
+                                      : undefined
+                                  }
                                   src={v.url}
                                   controls
                                   style={{ width: "100%", display: "block" }}
@@ -1385,6 +1496,23 @@ export default function PathDetailPage({
                           </div>
                         );
                       })()}
+
+                      {/* Per-topic compile + publish to YouTube. Reuses the
+                          home-page panel against this topic's session_id so
+                          the user can ship a single topic on its own,
+                          independent of the full-path stitch below. */}
+                      {t.session_id &&
+                        activeTopic?.videos &&
+                        activeTopic.videos.length >= 2 && (
+                          <HomeYouTubePanel
+                            sessionId={t.session_id}
+                            selectedIndices={activeTopic.videos.map(
+                              (v) => v.subtopic_index,
+                            )}
+                            totalCount={activeTopic.videos.length}
+                            canCompile={true}
+                          />
+                        )}
 
                       {/* Trigger button — opens the quiz in a top-level modal. */}
                       {((activeTopic?.videos && activeTopic.videos.length > 0) ||
@@ -1418,7 +1546,7 @@ export default function PathDetailPage({
                               ? "Loading quiz..."
                               : isCompleted
                                 ? "Retake Quiz"
-                                : "Take Quiz to Unlock Next"}
+                                : "Take Quiz to Continue"}
                           </button>
                         </div>
                       )}
@@ -1542,6 +1670,18 @@ export default function PathDetailPage({
           </div>
         )}
 
+        {/* Compile + publish the entire path to YouTube. Shown as soon as
+            any topic is finished so the user can re-stitch as more topics
+            complete. */}
+        {doneCount > 0 && (
+          <PathYouTubePanel
+            pathId={path.id}
+            token={token}
+            completedTopics={doneCount}
+            totalTopics={total}
+          />
+        )}
+
         {/* Done banner */}
         {doneCount === total && total > 0 && (
           <div
@@ -1598,7 +1738,67 @@ export default function PathDetailPage({
           0% { opacity: 0; }
           100% { opacity: 1; }
         }
-        button:hover:not(:disabled) { filter: brightness(1.1); }
+        button:hover:not(:disabled) { filter: brightness(1.08); }
+        @keyframes pathd-drift-a {
+          0%, 100% { transform: translate(-50%, 0) scale(1); }
+          50%      { transform: translate(-50%, 18px) scale(1.05); }
+        }
+        @keyframes pathd-drift-b {
+          0%, 100% { transform: translate(0, 0) scale(1); }
+          50%      { transform: translate(-25px, -18px) scale(1.05); }
+        }
+        @keyframes sm-grad-flow {
+          0%   { background-position: 0% 50%; }
+          100% { background-position: 200% 50%; }
+        }
+        .sm-paths-glow {
+          display: inline-flex;
+          align-items: center;
+          padding: 1.5px;
+          border-radius: 9px;
+          background: linear-gradient(120deg, #4f46e5, #818cf8, #a855f7, #38bdf8, #4f46e5);
+          background-size: 300% 300%;
+          animation: sm-grad-flow 5s linear infinite;
+          text-decoration: none;
+          box-shadow: 0 6px 18px rgba(124,58,237,0.28);
+          transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .sm-paths-glow:hover {
+          transform: translateY(-1px);
+          box-shadow: 0 8px 22px rgba(124,58,237,0.42);
+        }
+        .sm-paths-glow-inner {
+          display: inline-flex;
+          align-items: center;
+          gap: 0.4rem;
+          padding: 0.4rem 0.85rem;
+          border-radius: 7.5px;
+          background: rgba(5,5,16,0.92);
+          color: #fff;
+          font-size: 0.8rem;
+          font-weight: 600;
+          letter-spacing: 0.01em;
+          white-space: nowrap;
+        }
+        .sm-paths-glow-inner svg { color: #c4b5fd; }
+        @media (max-width: 720px) {
+          .pathd-nav { padding: 0.75rem 1rem !important; gap: 0.4rem; }
+          .sm-paths-glow-inner { padding: 0.35rem 0.7rem !important; font-size: 0.75rem !important; }
+          .pathd-main { padding: 2rem 1rem !important; }
+          .pathd-hero-h1 { font-size: 1.7rem !important; line-height: 1.15 !important; }
+          .pathd-roadmap { padding-left: 24px !important; }
+          .pathd-quiz-modal {
+            padding: 1.25rem 1.1rem 1.1rem !important;
+            border-radius: 14px !important;
+            max-height: calc(100vh - 1.5rem) !important;
+            overflow-y: auto !important;
+          }
+        }
+        @media (max-width: 420px) {
+          .pathd-main { padding: 1.5rem 0.85rem !important; }
+          .pathd-hero-h1 { font-size: 1.5rem !important; }
+          .pathd-roadmap { padding-left: 20px !important; }
+        }
       `}</style>
     </div>
   );

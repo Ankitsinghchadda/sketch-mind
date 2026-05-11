@@ -31,7 +31,7 @@ export default function LearnPage({ params }: { params: { id: string } }) {
 
   return (
     <main style={{ maxWidth: 800, margin: "0 auto", padding: "3rem 1.5rem" }}>
-      <a href="/" style={{ color: "#4f46e5", textDecoration: "none" }}>&larr; Back</a>
+      <a href="/app" style={{ color: "#4f46e5", textDecoration: "none" }}>&larr; Back</a>
       <h1 style={{ fontSize: "1.8rem", margin: "1rem 0 0.5rem" }}>{video.topic}</h1>
       <video
         src={video.video_url}

@@ -23,7 +23,7 @@ export default function LoginPage() {
 
   // Redirect if already logged in
   useEffect(() => {
-    if (user) window.location.href = "/";
+    if (user) window.location.href = "/app";
   }, [user]);
 
   useEffect(() => {
@@ -59,7 +59,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await loginWithGoogle(response.credential);
-      window.location.href = "/";
+      window.location.href = "/app";
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {
@@ -74,12 +74,31 @@ export default function LoginPage() {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "linear-gradient(135deg, #050510 0%, #0a0a2e 50%, #1a0a2e 100%)",
+        background: "#050510",
         padding: "1rem",
+        position: "relative",
+        overflow: "hidden",
       }}
     >
+      {/* Dot grid overlay */}
+      <div
+        aria-hidden
+        style={{
+          position: "fixed",
+          inset: 0,
+          backgroundImage:
+            "radial-gradient(rgba(167,139,250,0.10) 1px, transparent 1px)",
+          backgroundSize: "26px 26px",
+          maskImage:
+            "radial-gradient(ellipse 60% 60% at 50% 50%, #000 30%, transparent 90%)",
+          WebkitMaskImage:
+            "radial-gradient(ellipse 60% 60% at 50% 50%, #000 30%, transparent 90%)",
+          pointerEvents: "none",
+        }}
+      />
       {/* Decorative background orbs */}
       <div
+        aria-hidden
         style={{
           position: "fixed",
           top: "10%",
@@ -87,12 +106,14 @@ export default function LoginPage() {
           width: 300,
           height: 300,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(79,70,229,0.15) 0%, transparent 70%)",
+          background: "radial-gradient(circle, rgba(124,58,237,0.18) 0%, transparent 70%)",
           filter: "blur(60px)",
           pointerEvents: "none",
+          animation: "login-drift-a 20s ease-in-out infinite",
         }}
       />
       <div
+        aria-hidden
         style={{
           position: "fixed",
           bottom: "15%",
@@ -100,22 +121,43 @@ export default function LoginPage() {
           width: 400,
           height: 400,
           borderRadius: "50%",
-          background: "radial-gradient(circle, rgba(168,85,247,0.12) 0%, transparent 70%)",
+          background: "radial-gradient(circle, rgba(168,85,247,0.14) 0%, transparent 70%)",
           filter: "blur(80px)",
           pointerEvents: "none",
+          animation: "login-drift-b 24s ease-in-out infinite",
+        }}
+      />
+
+      {/* Aurora glow behind the card */}
+      <div
+        aria-hidden
+        className="login-aurora"
+        style={{
+          position: "absolute",
+          width: 480,
+          height: 480,
+          borderRadius: "50%",
+          background:
+            "radial-gradient(ellipse at 20% 50%, rgba(244,114,182,0.30), transparent 60%), radial-gradient(ellipse at 80% 50%, rgba(124,58,237,0.45), transparent 60%)",
+          filter: "blur(50px)",
+          pointerEvents: "none",
+          zIndex: 0,
         }}
       />
 
       <div
         style={{
+          position: "relative",
+          zIndex: 1,
           width: "100%",
           maxWidth: 420,
-          background: "rgba(15,15,35,0.8)",
-          backdropFilter: "blur(20px)",
+          background: "rgba(10,10,28,0.78)",
+          backdropFilter: "blur(20px) saturate(140%)",
+          WebkitBackdropFilter: "blur(20px) saturate(140%)",
           borderRadius: 20,
-          border: "1px solid rgba(255,255,255,0.08)",
+          border: "1px solid rgba(167,139,250,0.25)",
           padding: "2.5rem 2rem",
-          boxShadow: "0 25px 60px rgba(0,0,0,0.5)",
+          boxShadow: "0 30px 80px rgba(79,70,229,0.18), 0 25px 60px rgba(0,0,0,0.5)",
         }}
       >
         {/* Logo */}
@@ -211,15 +253,35 @@ export default function LoginPage() {
           <a
             href="/"
             style={{
-              color: "#818cf8",
+              color: "#a5b4fc",
               fontSize: "0.85rem",
               textDecoration: "none",
             }}
           >
-            Back to home
+            ← Back to home
           </a>
         </div>
       </div>
+
+      <style>{`
+        @keyframes login-drift-a {
+          0%, 100% { transform: translate(0, 0) scale(1); }
+          50%      { transform: translate(20px, 30px) scale(1.06); }
+        }
+        @keyframes login-drift-b {
+          0%, 100% { transform: translate(0, 0) scale(1); }
+          50%      { transform: translate(-25px, -18px) scale(1.05); }
+        }
+        @keyframes login-aurora-spin {
+          0%   { transform: rotate(0deg) scale(1); }
+          50%  { transform: rotate(180deg) scale(1.08); }
+          100% { transform: rotate(360deg) scale(1); }
+        }
+        .login-aurora {
+          animation: login-aurora-spin 16s linear infinite;
+          transform-origin: 50% 50%;
+        }
+      `}</style>
     </div>
   );
 }

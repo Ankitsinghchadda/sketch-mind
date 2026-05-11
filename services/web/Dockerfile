@@ -1,5 +1,5 @@
 FROM node:20-slim AS builder
-WORKDIR /app
+WORKDIR /srv/web
 COPY package*.json ./
 RUN npm install
 COPY . .
@@ -14,9 +14,9 @@ RUN if [ -n "$NEXT_PUBLIC_API_URL" ]; then \
     npm run build
 
 FROM node:20-slim
-WORKDIR /app
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json .
+WORKDIR /srv/web
+COPY --from=builder /srv/web/.next ./.next
+COPY --from=builder /srv/web/node_modules ./node_modules
+COPY --from=builder /srv/web/package.json .
 EXPOSE 3000
 CMD ["npm", "start"]

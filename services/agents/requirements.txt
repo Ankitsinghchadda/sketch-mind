@@ -1,6 +1,7 @@
 fastapi>=0.124.1
 uvicorn[standard]>=0.34.0
 google-adk==1.14.0
+google-genai
 google-cloud-aiplatform
 google-auth
 httpx

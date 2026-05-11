@@ -7,6 +7,7 @@ of simultaneous agent pipelines.
 
 import asyncio
 import json
+import logging
 import pathlib
 from functools import lru_cache
 
@@ -19,6 +20,8 @@ from starlette.routing import Route, Mount
 from mcp.server import Server
 from mcp.server.sse import SseServerTransport
 from mcp.types import TextContent, Tool
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Load and index the API data

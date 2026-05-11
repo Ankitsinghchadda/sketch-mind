@@ -31,6 +31,14 @@ services:
       GCS_BUCKET: ${GCS_BUCKET}
       GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT}
       GOOGLE_APPLICATION_CREDENTIALS: /gcp/creds.json
+      # ElevenLabs (Rachel voice) — TTS primary; falls back to Google
+      # Cloud TTS Journey voice if this is unset or the call fails.
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      ELEVENLABS_VOICE_ID: ${ELEVENLABS_VOICE_ID:-TYKLc7ViOIGE13dSZYlK}
+      ELEVENLABS_MODEL_ID: ${ELEVENLABS_MODEL_ID:-eleven_multilingual_v2}
+      # Default 128 kbps (Free/Starter tiers); set to mp3_44100_192 on
+      # Creator+ or mp3_44100_320 / pcm_44100 on Pro+.
+      ELEVENLABS_OUTPUT_FORMAT: ${ELEVENLABS_OUTPUT_FORMAT:-mp3_44100_128}
     volumes:
       - ${GOOGLE_APPLICATION_CREDENTIALS:-~/.config/gcloud/application_default_credentials.json}:/gcp/creds.json:ro
 
@@ -48,10 +56,13 @@ services:
       MCP_SERVER_URL: http://mcp-server:8080
       GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT}
       GOOGLE_CLOUD_LOCATION: ${AGENTS_VERTEX_LOCATION:-global}
-      GOOGLE_GENAI_USE_VERTEXAI: "True"
+      # Local dev: ADK + direct Gemini calls go through the Developer API key.
+      GOOGLE_GENAI_USE_VERTEXAI: "False"
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY}
       GOOGLE_APPLICATION_CREDENTIALS: /gcp/creds.json
       AGENT_PRO_MODEL: ${AGENT_PRO_MODEL:-gemini-3.1-pro-preview}
       AGENT_FLASH_MODEL: ${AGENT_FLASH_MODEL:-gemini-3-flash-preview}
+      GCS_BUCKET: ${GCS_BUCKET}
       DB_HOST: db
       DB_PORT: "5432"
       DB_NAME: sketchmind
@@ -73,7 +84,24 @@ services:
       - "8080:8080"
     environment:
       AGENTS_SERVICE_URL: http://agents:8080
+      # /api/sessions/{id}/compose POSTs to the Python renderer's
+      # /compose endpoint to stitch user-selected MP4s into one. Without
+      # this set the api service short-circuits with 503.
+      RENDER_SERVICE_URL: http://renderer:8080
       GCP_PROJECT_ID: ${GOOGLE_CLOUD_PROJECT}
+      # Drives the model used by direct Gemini calls in the api service
+      # (path outline, system-design outline, quiz gen, normalize_topic,
+      # YouTube metadata). Mirrors the agents service so a single env var
+      # controls every Flash-tier call across the stack.
+      AGENT_FLASH_MODEL: ${AGENT_FLASH_MODEL:-gemini-3-flash-preview}
+      # Vertex region for Gemini calls. Preview Flash models (e.g.
+      # gemini-3-flash-preview) only publish to `global`; embeddings stay
+      # in asia-south1 via GCP_LOCATION below.
+      GOOGLE_CLOUD_LOCATION: ${AGENTS_VERTEX_LOCATION:-global}
+      GCP_LOCATION: ${GCP_LOCATION:-asia-south1}
+      # Same bucket the renderer uses; YouTube thumbnails land at
+      # gs://{bucket}/system-design/{parent_id}_thumbnail.png
+      GCS_BUCKET: ${GCS_BUCKET}
       DB_HOST: db
       DB_PORT: "5432"
       DB_NAME: sketchmind
@@ -81,10 +109,32 @@ services:
       DB_PASS: localpass
       JWT_SECRET: ${JWT_SECRET:-sketchmind-dev-secret}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      # Comma-separated list of admin emails. Admin gates: Shorts mode +
+      # all YouTube publish endpoints. Seed locally with your own email.
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-ankitsinghchadda285@gmail.com}
       GOOGLE_APPLICATION_CREDENTIALS: /gcp/creds.json
+      # Local dev: text gen + embeddings via Gemini Developer API key. Imagen
+      # (youtube_metadata.py thumbnail block) stays on Vertex via ADC.
+      GOOGLE_GENAI_USE_VERTEXAI: "False"
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY}
       SUBTOPIC_QUEUE: local-subtopic
       CLOUD_TASKS_LOCATION: local
       CLOUD_TASKS_EMULATOR_HOST: cloud-tasks-emulator:8123
+      # YouTube publishing — single platform-owned channel. Bootstrap the
+      # refresh token via services/api/scripts/youtube_oauth.py once on a
+      # workstation, then paste it into your .env. Leaving these blank
+      # short-circuits the publish endpoint with a 503 (UI hides the button).
+      YOUTUBE_CLIENT_ID: ${YOUTUBE_CLIENT_ID:-}
+      YOUTUBE_CLIENT_SECRET: ${YOUTUBE_CLIENT_SECRET:-}
+      YOUTUBE_REFRESH_TOKEN: ${YOUTUBE_REFRESH_TOKEN:-}
+      YOUTUBE_DEFAULT_PRIVACY: ${YOUTUBE_DEFAULT_PRIVACY:-unlisted}
+      YOUTUBE_CATEGORY_ID: ${YOUTUBE_CATEGORY_ID:-27}
+      # Imagen lives in us-central1; embeddings/Gemini stay in asia-south1.
+      IMAGEN_LOCATION: ${IMAGEN_LOCATION:-us-central1}
+      # Self-target for the publish-task Cloud Task. In local docker-compose
+      # we don't go through the emulator for YouTube — direct fallback hits
+      # the API on its internal port.
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-http://api:8080}
     volumes:
       - ${GOOGLE_APPLICATION_CREDENTIALS:-~/.config/gcloud/application_default_credentials.json}:/gcp/creds.json:ro
     depends_on:
