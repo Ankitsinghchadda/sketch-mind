@@ -1,10 +1,20 @@
 import os, subprocess, tempfile, uuid, time, logging, re, asyncio, shutil
 from functools import partial
+from urllib.parse import quote
 from fastapi import FastAPI
 from pydantic import BaseModel
 import httpx
 from google.cloud import storage
 from google.cloud import texttospeech_v1beta1 as texttospeech
+
+
+def _public_object_url(bucket: str, name: str) -> str:
+    # Direct-download URL for a public GCS object. Hand-rolled (rather
+    # than `blob.public_url`) so the URL is deterministic regardless of
+    # SDK version or bucket access mode. Object public-read is granted
+    # at the bucket level via the `allUsers -> roles/storage.objectViewer`
+    # IAM binding in deploy.sh — no per-object ACLs needed.
+    return f"https://storage.googleapis.com/{bucket}/{quote(name, safe='/~')}"
 
 
 # Path to the architecture-component library that ships with this image.
@@ -478,8 +488,7 @@ async def render_video(req: RenderRequest):
                 f"videos/{rid}_{req.scene_class_name}.mp4"
             )
             blob.upload_from_filename(upload_path, content_type="video/mp4")
-            blob.make_public()
-            return blob.public_url
+            return _public_object_url(GCS_BUCKET, blob.name)
 
         public_url = await loop.run_in_executor(None, _upload)
         logger.info("[%s] GCS upload: %.1fs", rid, time.time() - t4)
@@ -606,8 +615,7 @@ async def compose(req: ComposeRequest):
                 f"system-design/{req.session_id}_final.mp4"
             )
             blob.upload_from_filename(final_path, content_type="video/mp4")
-            blob.make_public()
-            return blob.public_url
+            return _public_object_url(GCS_BUCKET, blob.name)
 
         public_url = await loop.run_in_executor(None, _upload)
         total = round(time.time() - start, 1)
@@ -921,8 +929,7 @@ async def render_story(req: StoryRenderRequest):
                 f"stories/{req.session_id}/scene_{req.scene_index:02d}_{rid}.mp4"
             )
             blob.upload_from_filename(upload_path, content_type="video/mp4")
-            blob.make_public()
-            return blob.public_url
+            return _public_object_url(GCS_BUCKET, blob.name)
 
         public_url = await loop.run_in_executor(None, _upload)
         logger.info("[story %s] GCS upload: %.1fs", rid, time.time() - t4)
@@ -981,8 +988,7 @@ async def synthesize_tts(req: StoryTtsRequest):
                 f"stories/{req.session_id}/audio_{req.scene_index:02d}_{rid}.mp3"
             )
             blob.upload_from_filename(audio_path, content_type="audio/mpeg")
-            blob.make_public()
-            return blob.public_url
+            return _public_object_url(GCS_BUCKET, blob.name)
 
         # Measure the local MP3 BEFORE upload — the caller (asset
         # generator) uses this to extend the Remotion scene's duration so

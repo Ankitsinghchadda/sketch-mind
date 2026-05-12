@@ -197,8 +197,9 @@ function LoadingExperience({ stage }: { stage: string }) {
   const activeStep = getPipelineStepIndex(stage);
 
   return (
-    <div style={{ textAlign: "center", padding: "2rem 0" }}>
+    <div className="sm-loading-experience" style={{ textAlign: "center", padding: "2rem 0" }}>
       <div
+        className="sm-pipeline-row"
         style={{
           display: "flex",
           alignItems: "center",
@@ -213,6 +214,7 @@ function LoadingExperience({ stage }: { stage: string }) {
           return (
             <div key={step.key} style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
               <div
+                className="sm-pipeline-pill"
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -257,6 +259,7 @@ function LoadingExperience({ stage }: { stage: string }) {
                   {isDone ? "\u2713" : step.icon}
                 </div>
                 <span
+                  className="sm-pipeline-label"
                   style={{
                     fontSize: "0.8rem",
                     fontWeight: isActive ? 600 : 400,
@@ -280,6 +283,7 @@ function LoadingExperience({ stage }: { stage: string }) {
               </div>
               {i < PIPELINE_STEPS.length - 1 && (
                 <div
+                  className="sm-pipeline-connector"
                   style={{
                     width: 24,
                     height: 2,
@@ -1340,7 +1344,7 @@ export default function Home() {
                   "Quota reached"
                 ) : (
                   <>
-                    <span>Initiate</span>
+                    <span className="sm-btn-label">Initiate</span>
                     <span aria-hidden style={{ fontSize: "1rem", lineHeight: 1 }}>
                       →
                     </span>
@@ -1773,8 +1777,20 @@ export default function Home() {
         @media (max-width: 720px) {
           .sm-hero-h1 { font-size: 2.4rem !important; }
           .sm-hero-sub { font-size: 0.95rem !important; }
-          .sm-input-row { flex-direction: column; }
-          .sm-input-row button { width: 100%; justify-content: center; }
+          .sm-input-row { padding: 0.4rem !important; gap: 0.35rem !important; }
+          .sm-input-row input { padding: 0.75rem 0.4rem !important; font-size: 0.95rem !important; }
+          .sm-input-row button {
+            padding: 0.7rem 0.95rem !important;
+            font-size: 0.78rem !important;
+            letter-spacing: 0.03em !important;
+            border-radius: 10px !important;
+          }
+          .sm-input-row button .sm-btn-label { display: none; }
+          .sm-loading-experience { padding: 1rem 0 !important; }
+          .sm-pipeline-row { gap: 0.3rem !important; margin-bottom: 1.25rem !important; flex-wrap: nowrap; }
+          .sm-pipeline-pill { padding: 0.4rem 0.55rem !important; gap: 0.35rem !important; }
+          .sm-pipeline-label { display: none !important; }
+          .sm-pipeline-connector { width: 14px !important; }
           .sm-app-nav { padding: 0.65rem 0.85rem !important; gap: 0.4rem; }
           .sm-app-nav > div:last-child { gap: 0.35rem !important; flex-wrap: nowrap; }
           .sm-app-nav-brand { display: none !important; }

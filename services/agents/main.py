@@ -125,7 +125,18 @@ AGENT_STAGES = {
 # ---------------------------------------------------------------------------
 
 def _extract_video_url(text: str) -> str | None:
-    match = re.search(r'https://storage\.googleapis\.com/\S+\.mp4', text)
+    # Last-resort fallback: pull a video URL out of an agent's free-form
+    # text when the structured tool response is missing. Anchored to the
+    # direct-download URL form (`storage.googleapis.com/<bucket>/<path>`)
+    # and explicitly rejects the JSON-API self-link form
+    # (`storage.googleapis.com/storage/v1/b/<bucket>/o/<path>`) — LLMs
+    # sometimes hallucinate the latter from their training data, and it
+    # returns JSON metadata rather than the MP4 bytes, so <video> tags
+    # silently fail.
+    match = re.search(
+        r'https://storage\.googleapis\.com/(?!storage/v1/)\S+\.mp4',
+        text,
+    )
     return match.group(0) if match else None
 
 

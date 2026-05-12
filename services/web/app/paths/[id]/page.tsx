@@ -943,6 +943,7 @@ export default function PathDetailPage({
       >
         <a
           href="/app"
+          className="pathd-nav-brand"
           style={{
             display: "flex",
             alignItems: "center",
@@ -952,6 +953,7 @@ export default function PathDetailPage({
           }}
         >
           <div
+            className="pathd-nav-logo"
             style={{
               width: 32,
               height: 32,
@@ -966,7 +968,7 @@ export default function PathDetailPage({
           >
             S
           </div>
-          <span style={{ fontSize: "1.15rem", fontWeight: 700 }}>SketchMind</span>
+          <span className="pathd-nav-brand-text" style={{ fontSize: "1.15rem", fontWeight: 700 }}>SketchMind</span>
         </a>
 
         <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
@@ -993,6 +995,7 @@ export default function PathDetailPage({
           </a>
           <button
             onClick={logout}
+            className="pathd-nav-logout"
             style={{
               padding: "0.4rem 0.75rem",
               borderRadius: 8,
@@ -1112,6 +1115,7 @@ export default function PathDetailPage({
               >
                 {/* Status circle */}
                 <div
+                  className="pathd-status-circle"
                   style={{
                     position: "absolute",
                     left: -36,
@@ -1782,11 +1786,20 @@ export default function PathDetailPage({
         }
         .sm-paths-glow-inner svg { color: #c4b5fd; }
         @media (max-width: 720px) {
-          .pathd-nav { padding: 0.75rem 1rem !important; gap: 0.4rem; }
+          .pathd-nav { padding: 0.65rem 0.85rem !important; gap: 0.4rem; }
+          .pathd-nav-brand-text { display: none !important; }
+          .pathd-nav-logo { width: 30px !important; height: 30px !important; font-size: 0.85rem !important; }
+          .pathd-nav-logout { padding: 0.4rem 0.65rem !important; font-size: 0.72rem !important; }
           .sm-paths-glow-inner { padding: 0.35rem 0.7rem !important; font-size: 0.75rem !important; }
           .pathd-main { padding: 2rem 1rem !important; }
           .pathd-hero-h1 { font-size: 1.7rem !important; line-height: 1.15 !important; }
-          .pathd-roadmap { padding-left: 24px !important; }
+          .pathd-roadmap { padding-left: 28px !important; }
+          .pathd-status-circle {
+            left: -28px !important;
+            width: 26px !important;
+            height: 26px !important;
+            font-size: 0.75rem !important;
+          }
           .pathd-quiz-modal {
             padding: 1.25rem 1.1rem 1.1rem !important;
             border-radius: 14px !important;
@@ -1797,7 +1810,8 @@ export default function PathDetailPage({
         @media (max-width: 420px) {
           .pathd-main { padding: 1.5rem 0.85rem !important; }
           .pathd-hero-h1 { font-size: 1.5rem !important; }
-          .pathd-roadmap { padding-left: 20px !important; }
+          .pathd-roadmap { padding-left: 24px !important; }
+          .pathd-status-circle { left: -24px !important; width: 22px !important; height: 22px !important; font-size: 0.7rem !important; }
         }
       `}</style>
     </div>

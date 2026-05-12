@@ -721,7 +721,7 @@ export default function PathsListPage() {
                     >
                       {submitting ? "Designing…" : pathQuotaExhausted ? "Quota reached" : (
                         <>
-                          <span>Build</span>
+                          <span className="paths-btn-label">Build</span>
                           <span aria-hidden style={{ fontSize: "1rem", lineHeight: 1 }}>→</span>
                         </>
                       )}
@@ -1089,9 +1089,16 @@ export default function PathsListPage() {
           .paths-hero-h1 { font-size: 2.4rem !important; }
           .paths-nav { padding: 0.75rem 1rem !important; }
           .paths-main { padding: 2rem 1rem !important; }
-          .paths-create-input-row { flex-direction: column !important; align-items: stretch !important; }
+          .paths-create-input-row { gap: 0.35rem !important; }
           .paths-create-input-row > span:first-child { display: none !important; }
-          .paths-create-input-row button { width: 100%; justify-content: center; }
+          .paths-create-input-row input { padding: 0.75rem 0.4rem !important; font-size: 0.95rem !important; }
+          .paths-create-input-row button {
+            padding: 0.7rem 0.95rem !important;
+            font-size: 0.78rem !important;
+            letter-spacing: 0.03em !important;
+            border-radius: 10px !important;
+          }
+          .paths-create-input-row button .paths-btn-label { display: none; }
         }
         @media (max-width: 420px) {
           .paths-hero-h1 { font-size: 2rem !important; }

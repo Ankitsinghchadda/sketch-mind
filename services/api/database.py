@@ -292,6 +292,24 @@ async def init_db() -> None:
             "ON waitlist (status, created_at DESC);"
         )
 
+        # One-time backfill: rewrite GCS JSON-API self-link URLs
+        # (https://storage.googleapis.com/storage/v1/b/<bucket>/o/<encoded-path>)
+        # that older renderer code persisted into the playable direct-download
+        # form (https://storage.googleapis.com/<bucket>/<decoded-path>). The
+        # JSON-API form returns object metadata, not bytes, so <video> tags
+        # never load. Idempotent — the WHERE clause filters to only the bad
+        # rows, so subsequent boots are no-ops.
+        for col in ("video_url", "final_video_url", "hook_video_url"):
+            await conn.execute(f"""
+                UPDATE videos
+                SET {col} = regexp_replace(
+                    replace({col}, '%2F', '/'),
+                    '^https://storage\\.googleapis\\.com/storage/v1/b/([^/]+)/o/(.+)$',
+                    'https://storage.googleapis.com/\\1/\\2'
+                )
+                WHERE {col} LIKE 'https://storage.googleapis.com/storage/v1/b/%';
+            """)
+
 
 # ---------------------------------------------------------------------------
 # Semantic cache
